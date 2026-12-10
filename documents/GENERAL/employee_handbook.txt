@@ -1,0 +1,13 @@
+Document: Employee Handbook
+Version: 1.0
+Team: GENERAL
+
+Section 1: Working Hours
+
+Employees are expected to work
+8 hours per day, Monday to Friday.
+
+Section 2: Leave Policy
+
+Employees are entitled to 20 days
+of annual paid leave.
