@@ -1,6 +1,12 @@
 
 import os
 import hmac
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv(
+    dotenv_path=Path(__file__).resolve().parents[2] / ".env"
+)
 
 from fastapi import Header, HTTPException
 
@@ -25,7 +31,9 @@ def authenticate_api_key(api_key: str) -> dict:
     }
 
     for employee_id, stored_key in configured_keys.items():
-        if stored_key and hmac.compare_digest(api_key, stored_key):
+       if stored_key and hmac.compare_digest(
+    api_key.strip(), stored_key.strip()
+): 
             return {
                 "employee_id": employee_id,
                 "allowed_teams": USERS[employee_id]
