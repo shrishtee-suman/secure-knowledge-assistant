@@ -6,3 +6,4 @@ chroma_db/
 .pytest_cache/
 .DS_Store
 audit.log
+app/evaluation/assignment_answer_key.json

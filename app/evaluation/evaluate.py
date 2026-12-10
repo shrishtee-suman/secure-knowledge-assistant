@@ -55,7 +55,8 @@ def evaluate():
 
         answer = generate_answer(
             question=question,
-            retrieved_sections=retrieved_sections
+            retrieved_sections=retrieved_sections,
+            allowed_teams=["GENERAL"],
         )
 
         answer_lower = answer.lower()

@@ -5,10 +5,8 @@ import logging
 from datetime import datetime, timezone
 from mcp.server.fastmcp import FastMCP
 
-from app.retrieval.vector_store import (
-    search_documents,
-    collection
-)
+from app.retrieval import vector_store
+from app.retrieval.vector_store import find_document_section, search_documents
 from app.security.auth import authenticate_api_key
 
 
@@ -69,7 +67,9 @@ def search_knowledge(question: str, api_key: str) -> list:
 def get_document_section(
     document_name: str,
     section_title: str,
-    api_key: str
+    api_key: str,
+    heading_path: str = "",
+    subsection_title: str = "",
 ) -> dict:
     """Retrieve a document section only if the employee has access."""
 
@@ -77,34 +77,23 @@ def get_document_section(
     employee_id = user["employee_id"]
     allowed_teams = list(set(user["allowed_teams"]) | {"GENERAL"})
 
-    query = f"{document_name} - {section_title}"
+    query = heading_path or subsection_title or f"{document_name} - {section_title}"
 
     try:
-        results = collection.get(
-            where={"team": {"$in": allowed_teams}},
-            include=["documents", "metadatas"]
+        section = find_document_section(
+            document_name=document_name,
+            section_title=section_title,
+            allowed_teams=allowed_teams,
+            heading_path=heading_path,
+            subsection_title=subsection_title,
         )
 
-        for document, metadata in zip(
-            results["documents"],
-            results["metadatas"]
-        ):
-            if (
-                metadata["document_name"] == document_name
-                and metadata["section_title"] == section_title
-            ):
-                log_mcp_audit(
-                    employee_id, allowed_teams,
-                    "get_document_section", query, "success"
-                )
-
-                return {
-                    "document_name": document_name,
-                    "section_title": section_title,
-                    "team": metadata["team"],
-                    "version": metadata["version"],
-                    "content": document
-                }
+        if section:
+            log_mcp_audit(
+                employee_id, allowed_teams,
+                "get_document_section", query, "success"
+            )
+            return section
 
         log_mcp_audit(
             employee_id, allowed_teams,
@@ -132,7 +121,7 @@ def list_sources(api_key: str) -> list:
     allowed_teams = list(set(user["allowed_teams"]) | {"GENERAL"})
 
     try:
-        results = collection.get(
+        results = vector_store.collection.get(
             where={"team": {"$in": allowed_teams}},
             include=["metadatas"]
         )
@@ -142,9 +131,17 @@ def list_sources(api_key: str) -> list:
         for metadata in results["metadatas"]:
             source = {
                 "document_name": metadata["document_name"],
+                "title": metadata.get("title", metadata["document_name"]),
+                "doc_id": metadata.get("doc_id", ""),
                 "section_title": metadata["section_title"],
+                "subsection_title": metadata.get("subsection_title", ""),
+                "heading_path": metadata.get(
+                    "heading_path",
+                    metadata["section_title"],
+                ),
                 "team": metadata["team"],
-                "version": metadata["version"]
+                "version": metadata["version"],
+                "date": metadata.get("date", ""),
             }
 
             if source not in sources:

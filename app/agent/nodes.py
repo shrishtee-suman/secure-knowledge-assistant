@@ -20,7 +20,8 @@ def retrieve_node(state: dict) -> dict:
 
     sections = search_documents(
         query=query,
-        allowed_teams=state["allowed_teams"]
+        allowed_teams=state["allowed_teams"],
+        top_k=5,
     )
 
     return {
@@ -52,7 +53,8 @@ def generate_answer_node(state: dict) -> dict:
 
     answer = generate_answer(
         question=state["question"],
-        retrieved_sections=state["retrieved_sections"]
+        retrieved_sections=state["retrieved_sections"],
+        allowed_teams=state["allowed_teams"],
     )
 
     return {"answer": answer}
