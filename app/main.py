@@ -1,6 +1,7 @@
 
 import json
 import logging
+import traceback
 
 from datetime import datetime, timezone
 
@@ -103,10 +104,13 @@ def search(
         )
 
     except Exception:
+        traceback.print_exc()
+
         log_audit(
             employee_id, allowed_teams,
             "/search", request.query, "failure"
         )
+
         raise HTTPException(
             status_code=500,
             detail="An internal error occurred."
@@ -152,10 +156,13 @@ def ask(
         )
 
     except Exception:
+        traceback.print_exc()
+
         log_audit(
             employee_id, allowed_teams,
             "/ask", request.query, "failure"
         )
+
         raise HTTPException(
             status_code=500,
             detail="An internal error occurred."
