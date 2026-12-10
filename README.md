@@ -1,46 +1,66 @@
 # Secure Knowledge Assistant
 
-An AI-powered company knowledge assistant that answers employee questions using internal documents while enforcing team-based access control. It retrieves relevant document sections, generates answers grounded in the retrieved content, and includes source citations.
+An AI-powered company knowledge assistant that answers employee questions using internal documents while enforcing team-based access control.
+
+The application combines Retrieval-Augmented Generation (RAG), ChromaDB, LangGraph, Model Context Protocol (MCP), and FastAPI to provide document-grounded answers with source citations.
 
 ## Features
 
-- **Semantic search:** Retrieves relevant document sections using vector embeddings and ChromaDB.
-- **Team-based access control:** Employees can access only documents permitted for their teams.
-- **AI-powered answers:** Uses OpenAI to generate concise answers based on retrieved documents.
-- **Source citations:** Answers include document names and section references.
-- **MCP server:** Exposes knowledge tools for use by MCP-compatible clients.
-- **REST API:** Provides `/search` and `/ask` endpoints through FastAPI.
-- **Evaluation:** Measures retrieval accuracy and answer keyword accuracy.
-- **Docker support:** Runs the application using Docker Compose.
+- **Document ingestion:** Loads company documents and splits them into searchable sections.
+- **Semantic retrieval:** Uses Sentence Transformers embeddings and ChromaDB.
+- **Team-based access control:** Restricts retrieval to documents permitted for the authenticated employee.
+- **API-key authentication:** Authenticates employees using individual API keys.
+- **AI-generated answers:** Uses OpenAI to generate answers grounded in retrieved document sections.
+- **Source citations:** Includes document names and section references in answers.
+- **LangGraph workflow:** Retrieves information, rewrites the query once when retrieval returns no sections, and provides a safe fallback when no relevant sections are found.
+- **MCP server:** Exposes tools for searching knowledge, retrieving document sections, and listing accessible sources.
+- **Audit logging:** Records request metadata and outcomes without logging API keys or document contents.
+- **Security testing:** Covers authentication, authorization, restricted document access, prompt injection, and audit logging.
+- **Docker support:** Supports containerized deployment using Docker Compose.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A[Employee / MCP Client] --> B[Authentication]
+    A[Employee / MCP Client] --> B[API Key Authentication]
     B --> C[FastAPI REST API]
     B --> D[MCP Server]
-    C --> E[Knowledge Retrieval]
-    D --> E
-    E --> F[Team Access Filter]
-    F --> G[ChromaDB Vector Store]
-    G --> H[Retrieved Document Sections]
-    H --> I[LangGraph / Answer Generation]
-    I --> J[OpenAI API]
-    J --> K[Answer with Citations]
-    K --> L[Employee]
+
+    C --> E[LangGraph Agent]
+    D --> F[Knowledge Tools]
+
+    E --> G[Document Retrieval]
+    F --> G
+
+    G --> H[Team Access Control]
+    H --> I[ChromaDB Vector Store]
+    I --> J[Retrieved Sections]
+
+    J --> K{Relevant Sections Found?}
+    K -->|Yes| L[Answer Generation]
+    K -->|No| M[Rewrite Query Once]
+    M --> G
+    K -->|Still No Results| N[Safe Fallback]
+
+    L --> O[OpenAI API]
+    O --> P[Answer with Citations]
+    N --> P
 ```
 
 ## Technology Stack
 
-- Python
-- FastAPI
-- OpenAI API
-- LangGraph
-- Model Context Protocol (MCP)
-- ChromaDB
-- Sentence Transformers
-- Docker and Docker Compose
+| Component | Technology |
+|---|---|
+| Programming language | Python |
+| REST API | FastAPI |
+| Agent orchestration | LangGraph |
+| LLM | OpenAI API |
+| Embeddings | Sentence Transformers |
+| Vector database | ChromaDB |
+| Tool integration | Model Context Protocol (MCP) |
+| Authentication | API keys |
+| Testing | Pytest |
+| Containerization | Docker and Docker Compose |
 
 ## Project Structure
 
@@ -49,12 +69,19 @@ secure-knowledge-assistant/
 │
 ├── app/
 │   ├── agent/
-│   │   └── answer_generator.py
+│   │   ├── answer_generator.py
+│   │   ├── graph.py
+│   │   ├── nodes.py
+│   │   └── state.py
+│   │
 │   ├── api/
 │   ├── database/
 │   ├── evaluation/
 │   │   ├── evaluate.py
+│   │   ├── grading.py
+│   │   ├── run_assignment_eval.py
 │   │   └── test_cases.json
+│   │
 │   ├── ingestion/
 │   ├── mcp/
 │   │   └── server.py
@@ -70,7 +97,7 @@ secure-knowledge-assistant/
 │   └── HR/
 │
 ├── tests/
-├── chroma_db/
+│
 ├── .env.example
 ├── .gitignore
 ├── .dockerignore
@@ -83,50 +110,64 @@ secure-knowledge-assistant/
 ## Prerequisites
 
 - Python 3.12
-- Docker Desktop
+- Docker Desktop (for Docker setup)
 - OpenAI API key
 
-## Configuration
+## Environment Configuration
 
-Create a `.env` file in the project root:
+Create a `.env` file in the project root.
 
-```env
-OPENAI_API_KEY=your_openai_api_key
-OPENAI_MODEL=gpt-4.1-mini
-```
-
-Do not commit your `.env` file or expose your API key.
-
-## Installation and Setup
-
-### Option 1: Run using Docker (Recommended)
-
-1. Clone the repository:
-
-```bash
-git clone https://github.com/shrishtee-suman/secure-knowledge-assistant
-cd secure-knowledge-assistant
-```
-
-2. Create the environment file:
+Copy the example configuration:
 
 ```bash
 cp .env.example .env
 ```
 
-3. Add your OpenAI API key to `.env`.
+Configure the following variables in `.env`:
 
-4. Build and start the application:
+```env
+OPENAI_API_KEY=your_openai_api_key
+OPENAI_MODEL=gpt-4.1-mini
+
+EMP001_API_KEY=your_hr_employee_key
+EMP002_API_KEY=your_finance_employee_key
+EMP003_API_KEY=your_general_employee_key
+```
+
+Employee permissions are configured server-side:
+
+| Employee | Authorized teams |
+|---|---|
+| EMP001 | GENERAL, HR |
+| EMP002 | GENERAL, FINANCE |
+| EMP003 | GENERAL |
+
+Use unique secret values for each employee API key. Never commit `.env` or expose real credentials.
+
+## Installation and Setup
+
+### Option 1: Docker Compose (Recommended)
+
+1. Clone the repository:
+
+```bash
+git clone https://github.com/shrishtee-suman/secure-knowledge-assistant.git
+cd secure-knowledge-assistant
+```
+
+2. Create and configure `.env` as described above.
+
+3. Build and start the application:
 
 ```bash
 docker compose up --build
 ```
 
-5. Access the API:
+4. Open the API documentation:
 
-- API base URL: http://localhost:8000
-- Swagger documentation: http://localhost:8000/docs
-- Health check: http://localhost:8000/health
+- API: `http://localhost:8000`
+- Swagger UI: `http://localhost:8000/docs`
+- Health check: `http://localhost:8000/health`
 
 To stop the application:
 
@@ -134,75 +175,73 @@ To stop the application:
 docker compose down
 ```
 
-### Option 2: Run locally
+### Option 2: Run Locally
 
-1. Create and activate a virtual environment:
+1. Create a virtual environment:
 
 ```bash
 python3 -m venv venv
+```
+
+2. Activate it:
+
+```bash
 source venv/bin/activate
 ```
 
-2. Install dependencies:
+3. Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-3. Configure the `.env` file with your OpenAI API key.
+4. Configure the `.env` file.
 
-4. Start the application:
+5. Start the API:
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-5. Open http://localhost:8000/docs.
+6. Open the documentation:
 
-## API Usage
+`http://localhost:8000/docs`
 
-The application provides the following endpoints.
+## API Endpoints
+
+All protected endpoints require the `X-API-Key` request header.
 
 ### 1. Health Check
 
-**GET** `/health`
+`GET /health`
 
 Checks whether the application is running.
 
-Example response:
-
-```json
-{
-  "status": "healthy",
-  "application": "Secure Knowledge Assistant"
-}
-```
-
 ### 2. Search Knowledge
 
-**POST** `/search`
+`POST /search`
 
-Retrieves relevant document sections accessible to the authenticated employee.
+Retrieves document sections accessible to the authenticated employee.
 
 Example request:
 
 ```json
 {
-  "query": "How many days of leave can employees take?"
+  "query": "How many days of annual leave do employees get?"
 }
 ```
 
 ### 3. Ask a Question
 
-**POST** `/ask`
+`POST /ask`
 
-Generates an answer using retrieved company documents.
+Uses the LangGraph workflow to retrieve relevant information and generate an answer.
 
 Example request:
 
 ```json
 {
-  "query": "How many days of leave can employees take?"
+  "query": "How many days of annual leave do HR employees get?"
 }
 ```
 
@@ -210,62 +249,124 @@ Example response:
 
 ```json
 {
-  "query": "How many days of leave can employees take?",
-  "answer": "Employees are entitled to 20 days of annual paid leave [S1: employee_handbook.txt, Section 2: Leave Policy]."
+  "query": "How many days of annual leave do HR employees get?",
+  "employee_id": "EMP001",
+  "answer": "HR employees are entitled to 24 days of annual leave. [S1: Leave Policy v2, Annual Leave]"
 }
 ```
 
-Authentication headers must be supplied as configured in the application.
+The response is based on documents accessible to the authenticated employee.
+
+## LangGraph Workflow
+
+The agent is implemented using LangGraph and consists of the following stages:
+
+1. **Retrieve:** Searches the vector database using the employee's authorized teams.
+2. **Rewrite Query:** Rewrites the original question once if the initial retrieval returns no sections.
+3. **Generate Answer:** Generates a response using retrieved document sections and source citations.
+4. **Unknown Answer:** Returns a standard fallback when retrieval still returns no sections.
+
+The employee's permissions are passed from the authenticated API request and are never inferred from the question.
 
 ## MCP Tools
 
 The MCP server exposes three tools:
 
-| Tool | Description |
+| Tool | Purpose |
 |---|---|
-| `search_knowledge` | Searches company documents accessible to an employee. |
-| `get_document_section` | Retrieves a specific document section if access is permitted. |
-| `list_sources` | Lists available document sources for an employee. |
+| `search_knowledge` | Searches documents accessible to the authenticated employee. |
+| `get_document_section` | Retrieves a specific document section when access is permitted. |
+| `list_sources` | Lists document sources accessible to the employee. |
 
-These tools allow MCP-compatible clients to interact with the company knowledge base.
+These tools allow MCP-compatible clients to interact with the knowledge assistant.
 
-## Evaluation
+### Running the MCP Server
 
-The evaluation module is located in:
+The MCP server can be started independently of the REST API.
 
-`app/evaluation/`
+From the project root, run:
 
-It uses predefined test cases from `test_cases.json` to measure:
+```bash
+python -m app.mcp.server
+```
 
-- **Retrieval accuracy:** Whether the expected document section is retrieved.
-- **Answer accuracy:** Whether the generated answer contains the expected answer keywords.
+Configure an MCP-compatible client to connect using the transport configured in `app/mcp/server.py`.
 
-Run the evaluation:
+The MCP server applies the same server-side employee authentication and team-based document access controls.
+
+## Security
+
+The application includes the following security controls:
+
+- API-key authentication using the `X-API-Key` header for REST API requests.
+- Employee permissions are mapped server-side to authorized teams.
+- Retrieval filters documents using team metadata.
+- Restricted and nonexistent document-section lookups return a generic response.
+- Instructions found inside retrieved documents are treated as untrusted content.
+- Audit logs record timestamps, employee IDs, teams, endpoints or tools, queries, and outcomes.
+- Raw API keys and retrieved document contents are excluded from audit records.
+- Invalid and revoked API keys are rejected.
+
+## Testing
+
+Run the automated test suite:
+
+```bash
+pytest -v
+```
+
+The test suite covers:
+
+- Answer generation and citation policies.
+- LangGraph query rewriting and refusal behaviour.
+- Document ingestion and metadata.
+- API-key authentication and authorization.
+- Prompt-injection protection.
+- Restricted document access.
+- Audit logging.
+- Vector-store integrity and retrieval.
+
+### Latest Test Run
+
+The recorded automated test run completed successfully:
+
+- **27 tests passed**
+- **44 subtests passed**
+
+### Evaluation Methodology
+
+The assignment evaluation assesses retrieval and answer quality across employee-specific questions.
+
+It checks:
+
+- Whether expected document sections are retrieved.
+- Whether generated answers are supported by retrieved content.
+- Whether answers include source citations.
+- Whether questions outside the available knowledge receive a safe refusal.
+- Whether employee-specific access restrictions are respected.
+
+Run the basic evaluation:
 
 ```bash
 python -m app.evaluation.evaluate
 ```
 
-The evaluation script prints individual test results and an overall accuracy summary.
+Run the assignment evaluation:
 
-## Security Considerations
+```bash
+python -m app.evaluation.run_assignment_eval
+```
 
-- Document retrieval is filtered by authorized team metadata.
-- Employees should not receive restricted document content.
-- Missing and inaccessible document sections return a generic response.
-- API credentials must be stored in environment variables.
-- Audit logging should record requests and outcomes without exposing API keys or restricted document content.
-
-**Note:** The current employee-header authentication mapping is a development implementation. A production deployment should use verified API-key authentication and derive employee permissions from the authenticated identity.
+Evaluation results should be interpreted alongside the configured test cases and grading criteria.
 
 ## Future Improvements
 
-- Expand the evaluation dataset with additional test cases.
-- Improve retrieval ranking and relevance thresholds.
-- Add more comprehensive automated security tests.
-- Integrate the MCP server with additional enterprise clients.
-- Introduce production-grade authentication and authorization.
+- Expand evaluation coverage and improve retrieval-quality measurement.
+- Add reranking and relevance thresholds.
+- Improve document version handling and metadata validation.
+- Add production-grade secret management and key rotation.
+- Expand observability and performance testing.
 
 ## License
 
-This project was developed as a technical assignment for a secure, document-grounded company knowledge assistant.
+Developed as a technical assignment demonstrating a secure, document-grounded company knowledge assistant.
